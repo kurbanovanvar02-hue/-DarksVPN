@@ -1,0 +1,94 @@
+
+import os
+import sqlite3
+import logging
+
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+
+TOKEN = os.getenv("BOT_TOKEN")
+SUPPORT = os.getenv("SUPPORT_USERNAME", "")
+
+logging.basicConfig(level=logging.INFO)
+
+
+def init_db():
+    with sqlite3.connect("darksvpn.db") as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                user_id INTEGER PRIMARY KEY,
+                username TEXT
+            )
+        """)
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+
+    with sqlite3.connect("darksvpn.db") as db:
+        db.execute(
+            "INSERT OR REPLACE INTO users VALUES (?, ?)",
+            (user.id, user.username)
+        )
+
+    keyboard = [
+        [InlineKeyboardButton("📦 Тарифы", callback_data="plans")],
+        [InlineKeyboardButton("👤 Моя подписка", callback_data="account")],
+        [InlineKeyboardButton("🆘 Поддержка", callback_data="support")]
+    ]
+
+    await update.message.reply_text(
+        "🚀 Добро пожаловать в Darksvpn!\n\n"
+        "Ваш сервис защищённого соединения.",
+        reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+
+
+async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "plans":
+        text = (
+            "📦 DARKSVPN — ТАРИФЫ\n\n"
+            "30 дней — скоро\n"
+            "90 дней — скоро\n"
+            "365 дней — скоро\n\n"
+            "Оплата пока не подключена."
+        )
+    elif query.data == "account":
+        text = "👤 У вас пока нет активной подписки."
+    elif query.data == "support":
+        text = (
+            f"🆘 Поддержка: https://t.me/{SUPPORT}"
+            if SUPPORT else "Поддержка пока не настроена."
+        )
+    else:
+        text = "Неизвестная команда."
+
+    await query.edit_message_text(text)
+
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "/start — Главное меню\n/help — Помощь"
+    )
+
+
+def main():
+    if not TOKEN:
+        raise RuntimeError("Не задан BOT_TOKEN")
+
+    init_db()
+
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CallbackQueryHandler(buttons))
+
+    print("Darksvpn is running")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
